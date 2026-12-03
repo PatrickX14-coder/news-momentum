@@ -9,9 +9,12 @@ nicht zuverlässig voraus.
 
 ## Updates
 
-Jede Änderung auf `main` wird von GitHub Actions auf einem Mac gebaut und als Release
-veröffentlicht. Die installierte App prüft beim Start (und über Menü → „Nach Updates
-suchen …“, ⌘U), ob es ein neueres Release gibt, und installiert es auf Wunsch selbst.
+Die Datei `VERSION` enthält die aktuelle Versionsnummer. Die installierte App prüft beim
+Start (und über Menü → „Nach Updates suchen …“, ⌘U), ob sie hier höher ist als die
+installierte. Wenn ja, lädt sie den Code von `main`, baut die App mit `build_dmg.sh`
+direkt auf dem Mac (Xcode Command Line Tools nötig) und ersetzt sich selbst.
+
+Für ein Update also: Code ändern, `VERSION` erhöhen, auf `main` pushen.
 
 ## Selbst bauen
 

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${VERSION:-2.0}"
+VERSION="${VERSION:-$(cat VERSION 2>/dev/null || echo 2.0)}"
 UPDATE_REPO="${UPDATE_REPO:-PatrickX14-coder/news-momentum}"
 
 if ! xcrun -sdk macosx -f swiftc >/dev/null 2>&1; then
@@ -55,10 +55,11 @@ EOF
 
 codesign --force --deep -s - "$APP" 2>/dev/null || true
 
+if [ "${SKIP_DMG:-0}" = "1" ]; then echo "App gebaut: $APP"; exit 0; fi
+
 STAGE=build/dmg && mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Programme"
-rm -f NewsMomentum.dmg NewsMomentum-app.zip
-ditto -c -k --keepParent "$APP" NewsMomentum-app.zip
+rm -f NewsMomentum.dmg
 hdiutil create -volname "News Momentum" -srcfolder "$STAGE" -ov -format UDZO NewsMomentum.dmg
 echo "Fertig: $(pwd)/NewsMomentum.dmg"

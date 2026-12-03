@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.checkForUpdates(silent: true) }
     }
 
-    // MARK: - Updates über GitHub Releases
+    // MARK: - Updates: neuer Code von GitHub, gebaut direkt auf diesem Mac
 
     var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -50,66 +50,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         return false
     }
 
-    @objc func checkForUpdatesManually() { checkForUpdates(silent: false) }
-
-    func checkForUpdates(silent: Bool) {
-        guard !updateRepo.isEmpty,
-              let api = URL(string: "https://api.github.com/repos/\(updateRepo)/releases/latest") else { return }
-        var req = URLRequest(url: api)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        URLSession.shared.dataTask(with: req) { data, _, _ in
-            var latest = "", assetURL: URL? = nil, notes = ""
-            if let data = data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                latest = ((json["tag_name"] as? String) ?? "").replacingOccurrences(of: "v", with: "")
-                notes = (json["body"] as? String) ?? ""
-                for a in (json["assets"] as? [[String: Any]]) ?? [] {
-                    if (a["name"] as? String) == "NewsMomentum-app.zip",
-                       let s = a["browser_download_url"] as? String { assetURL = URL(string: s) }
-                }
-            }
-            DispatchQueue.main.async {
-                if let url = assetURL, self.isNewer(latest, than: self.currentVersion) {
-                    let alert = NSAlert()
-                    alert.messageText = "Update auf Version \(latest) verfügbar"
-                    alert.informativeText = (notes.isEmpty ? "" : String(notes.prefix(600)) + "\n\n")
-                        + "Installiert ist Version \(self.currentVersion). Jetzt installieren? Die App startet danach neu."
-                    alert.addButton(withTitle: "Jetzt installieren")
-                    alert.addButton(withTitle: "Später")
-                    if alert.runModal() == .alertFirstButtonReturn { self.installUpdate(from: url) }
-                } else if !silent {
-                    let alert = NSAlert()
-                    alert.messageText = latest.isEmpty ? "Update-Prüfung fehlgeschlagen" : "Kein Update verfügbar"
-                    alert.informativeText = latest.isEmpty
-                        ? "GitHub war nicht erreichbar. Bitte später erneut versuchen."
-                        : "Du hast die neueste Version (\(self.currentVersion))."
-                    alert.runModal()
-                }
-            }
+    func fetch(_ urlString: String, _ done: @escaping (Data?) -> Void) {
+        guard let url = URL(string: urlString) else { done(nil); return }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        req.setValue("NewsMomentum", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+            done(ok ? data : nil)
         }.resume()
     }
 
-    func installUpdate(from url: URL) {
+    @objc func checkForUpdatesManually() { checkForUpdates(silent: false) }
+
+    func checkForUpdates(silent: Bool) {
+        guard !updateRepo.isEmpty else { return }
+        let stamp = Int(Date().timeIntervalSince1970)
+        fetch("https://raw.githubusercontent.com/\(updateRepo)/main/VERSION?t=\(stamp)") { data in
+            let latest = data.flatMap { String(data: $0, encoding: .utf8) }?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            self.fetch("https://api.github.com/repos/\(self.updateRepo)/commits/main") { cdata in
+                var notes = ""
+                if let cdata = cdata,
+                   let json = try? JSONSerialization.jsonObject(with: cdata) as? [String: Any],
+                   let commit = json["commit"] as? [String: Any],
+                   let msg = commit["message"] as? String {
+                    notes = msg.components(separatedBy: "\n")
+                        .filter { !$0.hasPrefix("Co-Authored-By") && !$0.hasPrefix("Claude-Session") }
+                        .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                DispatchQueue.main.async { self.offerUpdate(latest: latest, notes: notes, silent: silent) }
+            }
+        }
+    }
+
+    func offerUpdate(latest: String, notes: String, silent: Bool) {
+        let alert = NSAlert()
+        if !latest.isEmpty, isNewer(latest, than: currentVersion) {
+            alert.messageText = "Update auf Version \(latest) verfügbar"
+            alert.informativeText = (notes.isEmpty ? "" : "Neu: " + String(notes.prefix(600)) + "\n\n")
+                + "Installiert ist Version \(currentVersion). Das Update wird auf deinem Mac gebaut "
+                + "(ca. 1–2 Minuten), danach startet die App neu."
+            alert.addButton(withTitle: "Jetzt installieren")
+            alert.addButton(withTitle: "Später")
+            if alert.runModal() == .alertFirstButtonReturn { installUpdate() }
+        } else if !silent {
+            alert.messageText = latest.isEmpty ? "Update-Prüfung fehlgeschlagen" : "Kein Update verfügbar"
+            alert.informativeText = latest.isEmpty
+                ? "GitHub war nicht erreichbar. Bitte später erneut versuchen."
+                : "Du hast die neueste Version (\(currentVersion))."
+            alert.runModal()
+        }
+    }
+
+    func installUpdate() {
         showMessage("Update wird geladen …")
-        URLSession.shared.downloadTask(with: url) { tmp, _, err in
-            guard let tmp = tmp, err == nil else {
-                DispatchQueue.main.async { self.showMessage("Download fehlgeschlagen. Später erneut versuchen (Menü → Nach Updates suchen).") }
-                return
+        let src = URL(string: "https://codeload.github.com/\(updateRepo)/zip/refs/heads/main")!
+        URLSession.shared.downloadTask(with: src) { tmp, resp, err in
+            let fail: (String) -> Void = { msg in
+                DispatchQueue.main.async {
+                    self.showMessage(msg + "<br><small>Details: ~/Library/Logs/NewsMomentum-Update.log · erneut versuchen mit ⌘U</small>")
+                }
+            }
+            guard let tmp = tmp, err == nil, (resp as? HTTPURLResponse)?.statusCode == 200 else {
+                fail("Download fehlgeschlagen."); return
             }
             let fm = FileManager.default
             let work = fm.temporaryDirectory.appendingPathComponent("NewsMomentumUpdate-\(UUID().uuidString)")
             try? fm.createDirectory(at: work, withIntermediateDirectories: true)
-            let zip = work.appendingPathComponent("update.zip")
+            let zip = work.appendingPathComponent("source.zip")
             try? fm.moveItem(at: tmp, to: zip)
-            let unzip = Process()
-            unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            unzip.arguments = ["-x", "-k", zip.path, work.path]
-            try? unzip.run(); unzip.waitUntilExit()
+            DispatchQueue.main.async { self.showMessage("Update wird gebaut … (ca. 1–2 Minuten)") }
+
+            let log = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/NewsMomentum-Update.log").path
+            let script = """
+            set -e
+            cd "\(work.path)"
+            /usr/bin/ditto -x -k source.zip .
+            SRC="$(find . -maxdepth 1 -type d -name '*-main' | head -1)"
+            cd "$SRC"
+            SKIP_DMG=1 /bin/bash ./build_dmg.sh
+            mv "build/News Momentum.app" "\(work.path)/News Momentum.app"
+            """
+            let b = Process()
+            b.executableURL = URL(fileURLWithPath: "/bin/bash")
+            b.arguments = ["-c", "{\n" + script + "\n} >\"\(log)\" 2>&1"]
+            do { try b.run() } catch { fail("Update konnte nicht gestartet werden."); return }
+            b.waitUntilExit()
             let newApp = work.appendingPathComponent("News Momentum.app")
-            guard unzip.terminationStatus == 0, fm.fileExists(atPath: newApp.path) else {
-                DispatchQueue.main.async { self.showMessage("Update-Datei war fehlerhaft. Bitte später erneut versuchen.") }
-                return
+            guard b.terminationStatus == 0, fm.fileExists(atPath: newApp.path) else {
+                fail("Das Update konnte nicht gebaut werden."); return
             }
+
             let target = Bundle.main.bundlePath
             let pid = ProcessInfo.processInfo.processIdentifier
             // Hilfsskript: wartet auf das Beenden, tauscht die App aus und startet sie neu
