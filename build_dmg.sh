@@ -16,8 +16,12 @@ APP="build/News Momentum.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "Kompiliere Programmfenster …"
-xcrun -sdk macosx swiftc -O src/main.swift -o "$APP/Contents/MacOS/NewsMomentum" \
-  -framework Cocoa -framework WebKit
+# Universal-Binary: läuft auf Apple-Silicon- und Intel-Macs
+for arch in arm64 x86_64; do
+  xcrun -sdk macosx swiftc -O -target "$arch-apple-macos11" src/main.swift \
+    -o "build/NewsMomentum-$arch" -framework Cocoa -framework WebKit
+done
+lipo -create build/NewsMomentum-arm64 build/NewsMomentum-x86_64 -output "$APP/Contents/MacOS/NewsMomentum"
 
 echo "Erzeuge App-Symbol …"
 ICONSET=build/AppIcon.iconset && mkdir -p "$ICONSET"
