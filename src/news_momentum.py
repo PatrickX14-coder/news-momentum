@@ -472,15 +472,18 @@ def build_rows(results, quotes):
                 h["when"].astimezone().strftime("%d.%m. %H:%M"))
             for h in r["headlines"][:4])
         rows.append(
-            "<tr><td>%d</td><td><b>%s</b><br><small>%s</small></td><td>%.2f</td>"
+            "<tbody class='item' data-search='%s' data-momentum='%.4f' data-n='%d' data-chg='%s'>" % (
+                html.escape((r["symbol"] + " " + q.get("name", "")).lower(), quote=True),
+                r["momentum"], r["n"], "" if chg is None else "%.4f" % chg) +
+            "<tr><td class='rank'>%d</td><td><b>%s</b><br><small>%s</small></td><td>%.2f</td>"
             "<td>%d</td><td>%.0f %%</td><td>%s</td><td class='%s'>%s</td>"
             "<td><ul>%s</ul></td></tr>"
             "<tr class='chartrow'><td></td><td colspan=7><details><summary>Grafik</summary>"
-            "%s</details></td></tr>" % (
+            "%s</details></td></tr></tbody>" % (
                 i, html.escape(r["symbol"]), html.escape(q.get("name", "")),
                 r["momentum"], r["n"], r["pos_share"] * 100, last_s, chg_cls, chg_s, heads,
                 build_chart_svg(q, r["headlines"])))
-    return "\n".join(rows) or "<tr><td colspan=8>Keine ausreichenden Nachrichten gefunden.</td></tr>"
+    return "\n".join(rows) or "<tbody><tr><td colspan=8>Keine ausreichenden Nachrichten gefunden.</td></tr></tbody>"
 
 
 def _fmt(v, kind):
@@ -524,16 +527,23 @@ def build_score_rows(rows, daily, fund, analysed):
                 a["n"], a["momentum"],
                 " Fehlende Kennzahlen sind nicht eingerechnet." if r["missing"] or None in (
                     f["pe"], f["ps"], f["margin"], f["roe"], f["de"]) else ""))
+        def _d(v):
+            return "" if v is None else "%.4f" % v
         out.append(
-            "<tr><td>%d</td><td><b>%s</b><br><small>%s</small></td>%s%s%s%s%s"
+            "<tbody class='item' data-search='%s' data-total='%s' data-val='%s' data-qual='%s' "
+            "data-trend='%s' data-news='%s' data-margin='%s' data-roe='%s'>" % (
+                html.escape((s + " " + d.get("name", "")).lower(), quote=True),
+                _d(r["total"]), _d(r["cat"]["val"]), _d(r["cat"]["qual"]), _d(r["cat"]["trend"]),
+                _d(r["cat"]["news"]), _d(f["margin"]), _d(f["roe"])) +
+            "<tr><td class='rank'>%d</td><td><b>%s</b><br><small>%s</small></td>%s%s%s%s%s"
             "<td class='sum'>%s</td></tr>"
             "<tr class='chartrow'><td></td><td colspan=7><details><summary>Kennzahlen</summary>%s"
-            "</details></td></tr>" % (
+            "</details></td></tr></tbody>" % (
                 i, html.escape(s), html.escape(d.get("name", "")),
                 _scorecell(r["total"]), _scorecell(r["cat"]["val"]), _scorecell(r["cat"]["qual"]),
                 _scorecell(r["cat"]["trend"]), _scorecell(r["cat"]["news"]),
                 html.escape(summary_sentence(r["cat"])), details))
-    return "\n".join(out) or "<tr><td colspan=8>Keine ausreichenden Daten gefunden.</td></tr>"
+    return "\n".join(out) or "<tbody><tr><td colspan=8>Keine ausreichenden Daten gefunden.</td></tr></tbody>"
 
 
 def build_report(news_views, score_views, quotes, daily, fund, analysed, cfg, now):
@@ -546,8 +556,9 @@ def build_report(news_views, score_views, quotes, daily, fund, analysed, cfg, no
         sections.append(
             '<section class="view" data-view="%s"%s><h2>Nachrichten-Momentum · %s</h2>'
             '<div class="meta">%d Werte geprüft · Top %d nach positiven und zahlreichen Schlagzeilen</div>'
-            '<table><tr><th>#</th><th>Aktie</th><th>Momentum</th><th>Meldungen</th><th>positiv</th>'
-            '<th>Letzter Schluss</th><th>Vortag</th><th>Top-Schlagzeilen</th></tr>%s</table></section>' % (
+            '<table><thead><tr><th>#</th><th>Aktie</th><th>Momentum</th><th>Meldungen</th><th>positiv</th>'
+            '<th>Letzter Schluss</th><th>Vortag</th><th>Top-Schlagzeilen</th></tr></thead>%s</table>'
+            '<p class="empty" hidden>Keine Aktie passt zur Suche.</p></section>' % (
                 key, "" if first else " hidden", html.escape(lbl), n, len(res), build_rows(res, quotes)))
         first = False
     nav.append("<h3>Kennzahlen-Bewertung</h3>")
@@ -559,8 +570,9 @@ def build_report(news_views, score_views, quotes, daily, fund, analysed, cfg, no
             '<div class="meta">%d Werte bewertet · Rangfolge nach dem Durchschnitt der vier Kategorien. '
             'Eine Kennzahlen-Rangfolge ist <b>keine Kauf- oder Verkaufsempfehlung</b> und sagt nichts über '
             'den Kurs am nächsten Tag.</div>'
-            '<table><tr><th>#</th><th>Aktie</th><th>Gesamt</th><th>Bewertung</th><th>Qualität</th>'
-            '<th>Trend</th><th>Nachrichten</th><th>Einordnung</th></tr>%s</table></section>' % (
+            '<table><thead><tr><th>#</th><th>Aktie</th><th>Gesamt</th><th>Bewertung</th><th>Qualität</th>'
+            '<th>Trend</th><th>Nachrichten</th><th>Einordnung</th></tr></thead>%s</table>'
+            '<p class="empty" hidden>Keine Aktie passt zur Suche.</p></section>' % (
                 key, html.escape(lbl), len(rows), build_score_rows(rows, daily, fund, analysed)))
     return """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <title>News Momentum %(date)s</title><style>
@@ -575,6 +587,11 @@ main{flex:1;min-width:0;padding:22px 24px}
 h1{font-size:22px;margin:0 0 4px} h2{font-size:17px;margin:4px 0 4px}
 .note{background:#fff4d6;border:1px solid #e8c96b;padding:10px 14px;border-radius:8px;margin:14px 0}
 .meta{font-size:12px;color:#777;margin:0 0 8px}
+.toolbar{display:flex;align-items:center;gap:10px;margin:0 0 14px;flex-wrap:wrap}
+.toolbar input{font:inherit;padding:6px 10px;border:1px solid #c8c8c8;border-radius:8px;width:280px;background:#fff}
+.toolbar label{color:#666;font-size:13px}
+.toolbar select{font:inherit;padding:5px 8px;border:1px solid #c8c8c8;border-radius:8px;background:#fff}
+.empty{color:#888;padding:12px 4px}
 table{border-collapse:collapse;width:100%%;background:#fff} th,td{border-bottom:1px solid #e5e5e5;padding:8px;vertical-align:top;text-align:left}
 th{background:#f0f0f0} ul{margin:0;padding-left:16px} li{margin:2px 0}
 .pos{color:#0a7d32;font-weight:600} .neg{color:#b3261e;font-weight:600} .neu{color:#777}
@@ -601,6 +618,7 @@ details[open] summary{margin-bottom:6px}
 .chart .mneu{stroke:#999;stroke-width:1;opacity:.6}
 .chartnote{font-size:11px;color:#777;margin:2px 0 6px}
 @media (prefers-color-scheme:dark){body{background:#1e1e1e;color:#ddd}table{background:#262626}th{background:#333}td,th{border-color:#3a3a3a}.note{background:#3a3220;border-color:#6b5a2a}a{color:#7aa7ff}
+.toolbar input,.toolbar select{background:#2a2a2a;color:#ddd;border-color:#444}
 aside{background:#252528;border-color:#333} aside button{color:#ddd} aside button:hover{background:#333} aside button.active{background:#3d6fe0}
 .bar{background:#3a3a3a} td.sum{color:#bbb} table.kz th,table.kz td{background:none}
 .chart .grid{stroke:#333}.chart .day{stroke:#444}.chart .price,.chart .mid{stroke:#7aa7ff}.chart .dot{fill:#7aa7ff}.chart .band1,.chart .band2{fill:#7aa7ff}tr.chartrow td{border-color:#444}details summary{background:#26324a;border-color:#3d4d6e;color:#7aa7ff}}
@@ -612,21 +630,63 @@ aside{background:#252528;border-color:#333} aside button{color:#ddd} aside butto
 <div class="note"><b>Kein Anlagerat.</b> Beide Ansichten ordnen Aktien nur nach öffentlichen Daten:
 Schlagzeilen bzw. Kennzahlen im Vergleich zu den anderen Werten der Liste. Das sagt den Kursverlauf
 nicht zuverlässig voraus. Prüfe die Daten selbst, bevor du handelst.</div>
+<div class="toolbar">
+  <input id="q" type="search" placeholder="Aktie suchen (Name oder Kürzel) …" autocomplete="off">
+  <label for="sort">Sortieren nach</label>
+  <select id="sort"></select>
+</div>
 %(sections)s
 </main></div>
 <script>
 (function(){
   var buttons=document.querySelectorAll('aside button');
+  var q=document.getElementById('q'), sortSel=document.getElementById('sort');
+  var SORTS={
+    news:[['momentum','Nachrichten-Momentum'],['n','Anzahl Meldungen'],['chg','Veränderung zum Vortag']],
+    score:[['total','Gesamtpunkte'],['qual','Qualität (Profitabilität, Bilanz)'],
+           ['margin','Profitabilität: Gewinnmarge'],['roe','Profitabilität: Eigenkapitalrendite'],
+           ['val','Bewertung (günstig zuerst)'],['trend','Kurstrend'],['news','Nachrichtenbild']]
+  };
+  var current=null;
+  function kind(v){return v.indexOf('score-')===0?'score':'news';}
+  function fillSorts(k){
+    var keep=sortSel.value;
+    sortSel.innerHTML=SORTS[k].map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join('');
+    if(SORTS[k].some(function(o){return o[0]===keep;})){sortSel.value=keep;}
+  }
+  function apply(){
+    var sec=document.querySelector('.view[data-view="'+current+'"]'); if(!sec){return;}
+    var table=sec.querySelector('table'), items=[].slice.call(sec.querySelectorAll('tbody.item'));
+    var key=sortSel.value, term=(q.value||'').trim().toLowerCase();
+    items.sort(function(a,b){
+      var x=a.dataset[key], y=b.dataset[key];
+      var xn=(x===''||x===undefined)?-Infinity:parseFloat(x), yn=(y===''||y===undefined)?-Infinity:parseFloat(y);
+      return yn-xn;
+    });
+    var shown=0;
+    items.forEach(function(it){
+      table.appendChild(it);
+      var ok=!term||it.dataset.search.indexOf(term)>=0;
+      it.hidden=!ok;
+      if(ok){shown++; var r=it.querySelector('td.rank'); if(r){r.textContent=shown;}}
+    });
+    var empty=sec.querySelector('.empty'); if(empty){empty.hidden=!(items.length&&shown===0);}
+  }
   function show(v){
     var found=false;
     document.querySelectorAll('.view').forEach(function(s){var on=s.dataset.view===v;s.hidden=!on;found=found||on;});
     if(!found){return false;}
+    current=v;
     buttons.forEach(function(b){b.classList.toggle('active',b.dataset.view===v);});
+    fillSorts(kind(v));
     try{localStorage.setItem('nm-view2',v);}catch(e){}
+    apply();
     window.scrollTo(0,0);
     return true;
   }
   buttons.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.view);});});
+  q.addEventListener('input',apply);
+  sortSel.addEventListener('change',apply);
   var saved=null; try{saved=localStorage.getItem('nm-view2');}catch(e){}
   if(!(saved&&show(saved))){show(buttons[0].dataset.view);}
 })();
