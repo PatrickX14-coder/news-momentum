@@ -16,12 +16,18 @@ APP="build/News Momentum.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "Kompiliere Programmfenster …"
-# Universal-Binary: läuft auf Apple-Silicon- und Intel-Macs
-for arch in arm64 x86_64; do
-  xcrun -sdk macosx swiftc -O -target "$arch-apple-macos11" src/main.swift \
-    -o "build/NewsMomentum-$arch" -framework Cocoa -framework WebKit
-done
-lipo -create build/NewsMomentum-arm64 build/NewsMomentum-x86_64 -output "$APP/Contents/MacOS/NewsMomentum"
+# Für die Architektur dieses Macs bauen; die zweite (Intel bzw. Apple Silicon)
+# nur zusätzlich, wenn die installierten Werkzeuge sie unterstützen.
+HOST="$(uname -m)"
+xcrun -sdk macosx swiftc -O -target "$HOST-apple-macos11" src/main.swift \
+  -o "build/NewsMomentum-$HOST" -framework Cocoa -framework WebKit
+OTHER=$([ "$HOST" = "arm64" ] && echo x86_64 || echo arm64)
+if xcrun -sdk macosx swiftc -O -target "$OTHER-apple-macos11" src/main.swift \
+     -o "build/NewsMomentum-$OTHER" -framework Cocoa -framework WebKit >/dev/null 2>&1; then
+  lipo -create "build/NewsMomentum-$HOST" "build/NewsMomentum-$OTHER" -output "$APP/Contents/MacOS/NewsMomentum"
+else
+  cp "build/NewsMomentum-$HOST" "$APP/Contents/MacOS/NewsMomentum"
+fi
 
 echo "Erzeuge App-Symbol …"
 ICONSET=build/AppIcon.iconset && mkdir -p "$ICONSET"
