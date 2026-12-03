@@ -176,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     @objc func refresh() {
         if running { return }
         running = true
-        showMessage("Nachrichten werden ausgewertet …<br><small>Das dauert meist 10–30 Sekunden.</small>")
+        showMessage("Nachrichten werden ausgewertet …<br><small>Das dauert meist 30–90 Sekunden.</small>")
         guard let script = Bundle.main.path(forResource: "run", ofType: "sh") else {
             showMessage("Programmdatei run.sh fehlt."); running = false; return
         }

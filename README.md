@@ -1,8 +1,12 @@
 # News Momentum
 
-Mac-App, die morgens öffentliche Finanz-Schlagzeilen auswertet und die Aktien mit dem
-positivsten Nachrichtenbild anzeigt – mit Kursverlauf der letzten 5 Handelstage und der
-üblichen Tagesschwankung.
+Mac-App, die morgens öffentliche Finanzdaten auswertet. Über die Seitenleiste wählst du:
+
+- **Nachrichten-Momentum** (Gesamt / DAX / NASDAQ): Aktien mit dem positivsten Nachrichtenbild,
+  mit Kursverlauf der letzten 5 Handelstage und der üblichen Tagesschwankung.
+- **Kennzahlen-Bewertung** (Gesamt / DAX / NASDAQ): Punkte 0–100 je Kategorie im Vergleich zu den
+  anderen Werten der Liste – Bewertung (KGV, KUV), Qualität (Gewinnmarge, Eigenkapitalrendite,
+  Verschuldung), Trend (3 und 12 Monate, 200-Tage-Linie) und Nachrichten. Keine Kaufempfehlung.
 
 **Kein Anlagerat.** Die App misst nur Nachrichten-Stimmung; das sagt den Kursverlauf
 nicht zuverlässig voraus.
