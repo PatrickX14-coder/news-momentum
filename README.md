@@ -22,4 +22,4 @@ Für ein Update also: Code ändern, `VERSION` erhöhen, auf `main` pushen.
 ./build_dmg.sh        # benötigt macOS mit Xcode Command Line Tools
 ```
 
-Einstellungen (Beobachtungsliste usw.): `~/Library/Application Support/NewsMomentum/config.json`
+Einstellungen (Beobachtungslisten für DAX, NASDAQ und weitere Werte unter `groups`): `~/Library/Application Support/NewsMomentum/config.json`

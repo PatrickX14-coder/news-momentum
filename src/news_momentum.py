@@ -35,18 +35,30 @@ DEFAULT_CONFIG = {
     "lookback_hours": 18,
     "top_n": 10,
     "min_headlines": 2,
-    # Beobachtungsliste: Yahoo-Symbole. Frei anpassbar in config.json.
-    "watchlist": [
-        # DAX / Europa
-        "SAP.DE", "SIE.DE", "ALV.DE", "DTE.DE", "MBG.DE", "BMW.DE", "VOW3.DE",
-        "BAS.DE", "BAYN.DE", "IFX.DE", "RHM.DE", "DBK.DE", "ADS.DE", "MUV2.DE",
-        "AIR.DE", "DHL.DE", "ENR.DE", "ASML.AS",
-        # USA
-        "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AMD", "AVGO",
-        "NFLX", "INTC", "JPM", "BAC", "XOM", "LLY", "PFE", "MRNA", "PLTR",
-        "COIN", "SMCI", "UBER", "DIS",
-    ],
+    # Beobachtungslisten nach Index (Yahoo-Symbole). Frei anpassbar in config.json.
+    # Stand der DAX-Liste: Ende 2026; Indexänderungen bitte selbst nachtragen.
+    "groups": {
+        "DAX": [
+            "ADS.DE", "AIR.DE", "ALV.DE", "BAS.DE", "BAYN.DE", "BEI.DE", "BMW.DE",
+            "BNR.DE", "CBK.DE", "CON.DE", "DTG.DE", "DBK.DE", "DB1.DE", "DHL.DE",
+            "DTE.DE", "EOAN.DE", "ENR.DE", "FRE.DE", "G1A.DE", "G24.DE", "HEI.DE",
+            "HEN3.DE", "HNR1.DE", "HOT.DE", "IFX.DE", "MBG.DE", "MRK.DE", "MTX.DE",
+            "MUV2.DE", "QIA.DE", "RHM.DE", "RWE.DE", "SAP.DE", "SHL.DE", "SIE.DE",
+            "SRT3.DE", "SY1.DE", "VNA.DE", "VOW3.DE", "ZAL.DE",
+        ],
+        "NASDAQ": [
+            "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "COST",
+            "NFLX", "AMD", "PLTR", "ADBE", "CSCO", "PEP", "TMUS", "INTC", "QCOM",
+            "TXN", "AMGN", "ISRG", "INTU", "BKNG", "MU", "AMAT", "LRCX", "PANW",
+            "ADI", "GILD", "CMCSA", "HON", "SBUX", "MRVL", "CRWD", "ABNB", "PYPL",
+            "ASML", "ARM", "COIN", "SMCI", "MRNA",
+        ],
+        # nur in der Gesamtliste
+        "Weitere": ["JPM", "BAC", "XOM", "LLY", "PFE", "UBER", "DIS"],
+    },
 }
+
+VIEWS = [("all", "Alle Werte (Gesamt)", None), ("dax", "DAX", "DAX"), ("nasdaq", "NASDAQ", "NASDAQ")]
 
 POSITIVE = {
     # Englisch
@@ -89,6 +101,7 @@ def load_config():
         return dict(DEFAULT_CONFIG)
     with open(CONFIG_PATH, encoding="utf-8") as f:
         cfg = json.load(f)
+    cfg.pop("watchlist", None)          # alte Version (vor 2.2), ersetzt durch "groups"
     merged = dict(DEFAULT_CONFIG)
     merged.update(cfg)
     return merged
@@ -273,7 +286,7 @@ def analyse(symbol, since):
             "headlines": sorted(uniq, key=lambda h: -h["score"])}
 
 
-def build_report(results, quotes, cfg, now):
+def build_rows(results, quotes):
     rows = []
     for i, r in enumerate(results, 1):
         q = quotes.get(r["symbol"], {})
@@ -297,11 +310,28 @@ def build_report(results, quotes, cfg, now):
                 i, html.escape(r["symbol"]), html.escape(q.get("name", "")),
                 r["momentum"], r["n"], r["pos_share"] * 100, last_s, chg_cls, chg_s, heads,
                 build_chart_svg(q, r["headlines"])))
-    body = "\n".join(rows) or "<tr><td colspan=8>Keine ausreichenden Nachrichten gefunden.</td></tr>"
+    return "\n".join(rows) or "<tr><td colspan=8>Keine ausreichenden Nachrichten gefunden.</td></tr>"
+
+
+def build_report(views, quotes, cfg, now):
+    """views: Liste von (key, label, results, anzahl_geprueft)"""
+    options = "".join('<option value="%s">%s</option>' % (k, html.escape(lbl))
+                      for k, lbl, _, _ in views)
+    sections = "".join(
+        '<section class="view" data-view="%s"%s>'
+        '<div class="meta">%d Werte geprüft · Top %d nach Nachrichten-Momentum</div>'
+        '<table><tr><th>#</th><th>Aktie</th><th>Momentum</th><th>Meldungen</th><th>positiv</th>'
+        '<th>Letzter Schluss</th><th>Vortag</th><th>Top-Schlagzeilen</th></tr>%s</table></section>' % (
+            k, "" if i == 0 else " hidden", n, len(res), build_rows(res, quotes))
+        for i, (k, _, res, n) in enumerate(views))
     return """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <title>News Momentum %(date)s</title><style>
 body{font:14px -apple-system,Helvetica,sans-serif;margin:24px;color:#222;background:#fafafa}
 h1{font-size:22px;margin:0 0 4px} .note{background:#fff4d6;border:1px solid #e8c96b;padding:10px 14px;border-radius:8px;margin:14px 0}
+.toolbar{display:flex;align-items:center;gap:10px;margin:4px 0 10px}
+.toolbar label{font-weight:600}
+.toolbar select{font:inherit;font-size:14px;padding:4px 8px;border-radius:6px;border:1px solid #c8c8c8;background:#fff}
+.meta{font-size:12px;color:#777;margin:0 0 6px}
 table{border-collapse:collapse;width:100%%;background:#fff} th,td{border-bottom:1px solid #e5e5e5;padding:8px;vertical-align:top;text-align:left}
 th{background:#f0f0f0} ul{margin:0;padding-left:16px} li{margin:2px 0}
 .pos{color:#0a7d32;font-weight:600} .neg{color:#b3261e;font-weight:600} .neu{color:#777}
@@ -322,18 +352,32 @@ details[open] summary{margin-bottom:6px}
 .chart .mneu{stroke:#999;stroke-width:1;opacity:.6}
 .chartnote{font-size:11px;color:#777;margin:2px 0 6px}
 @media (prefers-color-scheme:dark){body{background:#1e1e1e;color:#ddd}table{background:#262626}th{background:#333}td,th{border-color:#3a3a3a}.note{background:#3a3220;border-color:#6b5a2a}a{color:#7aa7ff}
+.toolbar select{background:#2a2a2a;color:#ddd;border-color:#444}
 .chart .grid{stroke:#333}.chart .day{stroke:#444}.chart .price,.chart .mid{stroke:#7aa7ff}.chart .dot{fill:#7aa7ff}.chart .band1,.chart .band2{fill:#7aa7ff}tr.chartrow td{border-color:#444}details summary{background:#26324a;border-color:#3d4d6e;color:#7aa7ff}}
 </style></head><body>
 <h1>News Momentum – %(date)s</h1>
-<small>Stand %(time)s · Nachrichten der letzten %(hours)d Std. · %(count)d Werte geprüft</small>
+<small>Stand %(time)s · Nachrichten der letzten %(hours)d Std.</small>
 <div class="note"><b>Kein Anlagerat.</b> Die Rangliste misst nur, wie positiv und wie zahlreich die
 Schlagzeilen sind. Das sagt den Tagesverlauf nicht zuverlässig voraus – gute Nachrichten sind
 zur Eröffnung oft schon im Kurs. Prüfe die Meldungen selbst, bevor du handelst.</div>
-<table><tr><th>#</th><th>Aktie</th><th>Momentum</th><th>Meldungen</th><th>positiv</th>
-<th>Letzter Schluss</th><th>Vortag</th><th>Top-Schlagzeilen</th></tr>
-%(body)s</table></body></html>""" % {
+<div class="toolbar"><label for="view">Auswahl:</label><select id="view">%(options)s</select></div>
+%(sections)s
+<script>
+(function(){
+  var sel=document.getElementById('view');
+  function show(v){
+    document.querySelectorAll('.view').forEach(function(s){s.hidden=(s.dataset.view!==v);});
+    try{localStorage.setItem('nm-view',v);}catch(e){}
+  }
+  try{var saved=localStorage.getItem('nm-view');
+      if(saved&&sel.querySelector('option[value="'+saved+'"]')){sel.value=saved;}}catch(e){}
+  sel.addEventListener('change',function(){show(sel.value);});
+  show(sel.value);
+})();
+</script>
+</body></html>""" % {
         "date": now.strftime("%d.%m.%Y"), "time": now.strftime("%H:%M"),
-        "hours": cfg["lookback_hours"], "count": len(cfg["watchlist"]), "body": body}
+        "hours": cfg["lookback_hours"], "options": options, "sections": sections}
 
 
 def notify(title, text):
@@ -349,22 +393,38 @@ def main():
     cfg = load_config()
     now = dt.datetime.now().astimezone()
     since = now - dt.timedelta(hours=cfg["lookback_hours"])
-    syms = cfg["watchlist"]
+    groups = cfg["groups"]
+    syms = []
+    for lst in groups.values():
+        for sym in lst:
+            if sym not in syms:
+                syms.append(sym)
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        analysed = list(ex.map(lambda s: analyse(s, since), syms))
-    ranked = [r for r in analysed if r["n"] >= cfg["min_headlines"] and r["momentum"] > 0]
-    ranked.sort(key=lambda r: -r["momentum"])
-    top = ranked[: cfg["top_n"]]
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        analysed = dict(zip(syms, ex.map(lambda s: analyse(s, since), syms)))
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        quotes = dict(zip([r["symbol"] for r in top],
-                          ex.map(fetch_quote, [r["symbol"] for r in top])))
+    def rank(symbols):
+        res = [analysed[x] for x in symbols
+               if analysed[x]["n"] >= cfg["min_headlines"] and analysed[x]["momentum"] > 0]
+        res.sort(key=lambda r: -r["momentum"])
+        return res[: cfg["top_n"]]
+
+    views = []
+    for key, label, group in VIEWS:
+        members = syms if group is None else groups.get(group, [])
+        if group is not None and not members:
+            continue
+        views.append((key, label, rank(members), len(members)))
+    top = views[0][2]
+
+    need = sorted({r["symbol"] for _, _, res, _ in views for r in res})
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        quotes = dict(zip(need, ex.map(fetch_quote, need)))
 
     os.makedirs(REPORT_DIR, exist_ok=True)
     path = os.path.join(REPORT_DIR, "report-%s.html" % now.strftime("%Y-%m-%d"))
     with open(path, "w", encoding="utf-8") as f:
-        f.write(build_report(top, quotes, cfg, now))
+        f.write(build_report(views, quotes, cfg, now))
 
     if "--notify" in sys.argv:
         if top:
